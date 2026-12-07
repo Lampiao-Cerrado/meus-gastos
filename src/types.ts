@@ -33,12 +33,18 @@ export interface Item {
 export interface Expense {
   id: string;
   desc: string;
+  /** valor total da compra (em andamento: valor da parcela × total de parcelas) */
   total: number;
   /** gasto fixo mensal (sempre seu, sem cartão) */
   fixed: boolean;
   cardId: string | null;
   personId: string | null;
   installments: number;
+  /**
+   * Compra já em andamento: número da parcela que cai na fatura da data do lançamento.
+   * Ex.: 8 → 8/12 nesta fatura, 9/12 na próxima... Ausente ou 1 = compra nova.
+   */
+  startAt?: number;
   /** AAAA-MM-DD */
   date: string;
   paid: boolean;

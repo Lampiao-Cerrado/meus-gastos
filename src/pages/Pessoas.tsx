@@ -4,17 +4,22 @@ import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
 import { Icon } from '../components/Icon';
 import { Empty } from '../components/Rows';
-import { personInfo, receivable } from '../lib/calc';
-import { brl, dateBR, solid } from '../lib/format';
+import { installmentValue, isOngoing, personInfo, receivable, receivableThisMonth, remainingTotal, startOf } from '../lib/calc';
+import { thisMonth } from '../lib/dates';
+import { brl, dateBR, monthLong, solid } from '../lib/format';
 import { addPerson, setItems, setPersonPaid } from '../services/db';
 import { AskSheet } from '../sheets/AskSheet';
 import { ExpenseDetail } from '../sheets/ExpenseDetail';
 import type { Expense, Person } from '../types';
 
+const mesAtual = () => monthLong(thisMonth()).split(' ')[0].toLowerCase();
+
 export function Pessoas() {
-  const { uid, people, expenses } = useData();
+  const { uid, people, expenses, cards } = useData();
   const { openSheet, toast } = useUI();
-  const list = people.map(p => ({ p, ...personInfo(p.id, expenses) })).sort((a, b) => b.pending - a.pending);
+  const list = people.map(p => ({ p, ...personInfo(p.id, expenses), month: receivableThisMonth(expenses, cards, p.id) }))
+    .sort((a, b) => b.month - a.month || b.pending - a.pending);
+  const total = receivable(people, expenses);
 
   return (
     <>
@@ -24,28 +29,33 @@ export function Pessoas() {
           <Icon name="plus" /></button></header>
 
       <section className="hero" style={{ background: 'linear-gradient(135deg,#10B981,#047857)', boxShadow: '0 18px 40px rgba(16,185,129,.28)' }}>
-        <small>Total a receber</small><div className="big money" style={{ marginBottom: 4 }}>{brl(receivable(people, expenses))}</div>
-        <small>{list.filter(x => x.pending > 0).length} pessoa(s) com valores pendentes</small>
+        <small>A receber em {mesAtual()}</small><div className="big money" style={{ marginBottom: 4 }}>{brl(receivableThisMonth(expenses, cards))}</div>
+        <small>Total pendente (todos os meses): {brl(total)}</small>
       </section>
 
-      <div className="section-head"><h2>Lista</h2></div>
-      {list.length ? <div className="list">{list.map(({ p, pending, exps }) => (
+      <div className="section-head"><h2>Lista</h2><span className="muted" style={{ fontSize: 13 }}>valor de {mesAtual()}</span></div>
+      {list.length ? <div className="list">{list.map(({ p, pending, month, exps }) => (
         <Link key={p.id} className="row" to={`/pessoas/${p.id}`}>
           <div className="av" style={pending ? undefined : { background: 'var(--green-soft)', color: 'var(--green)' }}>{p.name[0]?.toUpperCase()}</div>
           <div className="grow"><div className="title">{p.name}</div><div className="sub">{exps.length} compra(s)</div></div>
-          <div className="amount money">{pending ? brl(pending) : <span className="tag green">Quitado ✓</span>}</div>
+          <div className="amount money">
+            {pending ? <>{brl(month)}<small>pendente {brl(pending)}</small></> : <span className="tag green">Quitado ✓</span>}
+          </div>
         </Link>
       ))}</div> : <Empty icon="👥">Nenhuma pessoa cadastrada</Empty>}
     </>
   );
 }
 
-function share(p: Person, exps: Expense[], pending: number) {
+function share(p: Person, exps: Expense[], month: number, pending: number) {
   const lines = exps.filter(e => !e.paid).map(e => {
     const items = e.items.length ? '\n' + e.items.map(i => `   • ${i.name}${i.value != null ? ' ' + brl(i.value) : ''}`).join('\n') : '';
-    return `▪️ ${dateBR(e.date)} - ${e.desc}: ${brl(e.total)}${items}`;
+    const val = isOngoing(e)
+      ? `${brl(installmentValue(e))}/mês (a partir da ${startOf(e)}ª de ${e.installments}, restam ${brl(remainingTotal(e))})`
+      : e.installments > 1 ? `${brl(e.total)} em ${e.installments}x de ${brl(installmentValue(e))}` : brl(e.total);
+    return `▪️ ${dateBR(e.date)} - ${e.desc}: ${val}${items}`;
   });
-  const msg = `Olá, ${p.name}! Segue o resumo das compras:\n\n${lines.join('\n') || 'Nenhuma pendência 🙂'}\n\n*Total pendente: ${brl(pending)}*`;
+  const msg = `Olá, ${p.name}! Segue o resumo das compras:\n\n${lines.join('\n') || 'Nenhuma pendência 🙂'}\n\n*Este mês (${mesAtual()}): ${brl(month)}*\nTotal pendente: ${brl(pending)}`;
   window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
@@ -55,6 +65,7 @@ function Purchase({ e }: { e: Expense }) {
   const [open, setOpen] = useState(false);
   const [n, setN] = useState(''); const [v, setV] = useState('');
   const c = cards.find(x => x.id === e.cardId);
+  const ongoing = isOngoing(e);
 
   const add = (ev: FormEvent) => {
     ev.preventDefault();
@@ -72,10 +83,11 @@ function Purchase({ e }: { e: Expense }) {
           <div className="sub">
             {c && <span><i className="cdot" style={{ background: solid(c.color) }} /> {c.name}</span>}
             <span>· {dateBR(e.date)}</span>
-            {e.installments > 1 && <span>· {e.installments}x</span>}
+            {ongoing ? <span>· {startOf(e)}/{e.installments} em diante</span> : e.installments > 1 && <span>· {e.installments}x</span>}
             {e.items.length > 0 && <span>· {e.items.length} item(ns)</span>}
           </div></div>
-        <div className="amount money">{brl(e.total)}{e.paid && <small style={{ color: 'var(--green)' }}>Pago ✓</small>}</div>
+        <div className="amount money">{brl(remainingTotal(e))}
+          {e.paid ? <small style={{ color: 'var(--green)' }}>Pago ✓</small> : ongoing && <small>restante</small>}</div>
       </button>
       {open && <div className="items">
         {e.items.length ? e.items.map((it, i) => (
@@ -96,11 +108,12 @@ function Purchase({ e }: { e: Expense }) {
 
 export function PessoaDetalhe() {
   const { id = '' } = useParams();
-  const { uid, people, expenses } = useData();
+  const { uid, people, expenses, cards } = useData();
   const { toast } = useUI();
   const p = people.find(x => x.id === id);
   if (!p) return <Navigate to="/pessoas" replace />;
   const { exps, pending } = personInfo(id, expenses);
+  const month = receivableThisMonth(expenses, cards, id);
 
   return (
     <>
@@ -108,12 +121,12 @@ export function PessoaDetalhe() {
         <div><h1 style={{ fontSize: 22 }}>{p.name}</h1><p>{exps.length} compra(s)</p></div></div></header>
 
       <section className="hero" style={pending ? undefined : { background: 'linear-gradient(135deg,#10B981,#047857)' }}>
-        <small>Saldo pendente</small><div className="big money" style={{ marginBottom: 4 }}>{brl(pending)}</div>
-        <small>{pending ? 'Toque numa compra para ver ou detalhar os itens' : 'Tudo quitado ✓'}</small>
+        <small>A receber em {mesAtual()}</small><div className="big money" style={{ marginBottom: 4 }}>{brl(month)}</div>
+        <small>{pending ? `Total pendente (todos os meses): ${brl(pending)}` : 'Tudo quitado ✓'}</small>
       </section>
 
       <div className="btn-row">
-        <button className="btn wa" onClick={() => share(p, exps, pending)}><Icon name="whats" /> WhatsApp</button>
+        <button className="btn wa" onClick={() => share(p, exps, month, pending)}><Icon name="whats" /> WhatsApp</button>
         {pending > 0
           ? <button className="btn green" onClick={() => { setPersonPaid(uid, expenses, id, true); toast('Tudo marcado como pago ✓'); }}><Icon name="check" /> Marcar tudo pago</button>
           : exps.length > 0 && <button className="btn ghost" onClick={() => setPersonPaid(uid, expenses, id, false)}>Desmarcar pago</button>}

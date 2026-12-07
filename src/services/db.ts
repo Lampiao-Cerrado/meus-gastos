@@ -51,10 +51,21 @@ export const setBudget = (uid: string, budget: number) => { updateDoc(userRef(ui
 export const setNames = (uid: string, nome: string, sobrenome: string) => { updateDoc(userRef(uid), { nome, sobrenome }).catch(fail); };
 
 /* ---------- Cartões ---------- */
-export function addCard(uid: string, c: Omit<Card, 'id'>) {
+export function addCard(uid: string, c: Pick<Card, 'name' | 'color' | 'dueDay'>) {
   const id = newId(uid, 'cartoes');
   setDoc(doc(col(uid, 'cartoes'), id), { ...c, paid: {}, createdAt: Date.now() }).catch(fail);
   return id;
+}
+/** Altera nome, cor ou dia do vencimento. As faturas são recalculadas sozinhas. */
+export function updateCard(uid: string, id: string, c: Pick<Card, 'name' | 'color' | 'dueDay'>) {
+  updateDoc(doc(col(uid, 'cartoes'), id), { ...c }).catch(fail);
+}
+/** Apaga o cartão e todos os gastos feitos nele. */
+export function deleteCard(uid: string, id: string, exps: Expense[]) {
+  const b = writeBatch(db);
+  exps.filter(e => e.cardId === id).forEach(e => b.delete(doc(col(uid, 'gastos'), e.id)));
+  b.delete(doc(col(uid, 'cartoes'), id));
+  b.commit().catch(fail);
 }
 export function toggleInvoicePaid(uid: string, card: Card, k: string) {
   const ref = doc(col(uid, 'cartoes'), card.id);
@@ -75,15 +86,16 @@ export function setPersonPaid(uid: string, exps: Expense[], pid: string, paid: b
 }
 
 /* ---------- Gastos ---------- */
-export type ExpenseInput = Pick<Expense, 'desc' | 'total' | 'fixed' | 'cardId' | 'personId' | 'installments' | 'date'>;
+export type ExpenseInput = Pick<Expense, 'desc' | 'total' | 'fixed' | 'cardId' | 'personId' | 'installments' | 'startAt' | 'date'>;
 
 export function saveExpense(uid: string, data: ExpenseInput, id?: string, knownDescriptions: string[] = []) {
   if (!knownDescriptions.some(d => d.toLowerCase() === data.desc.toLowerCase()))
     updateDoc(userRef(uid), { descriptions: arrayUnion(data.desc) }).catch(fail);
-  if (id) updateDoc(doc(col(uid, 'gastos'), id), { ...data }).catch(fail);
+  const clean = { ...data, startAt: data.startAt && data.startAt > 1 ? data.startAt : 1 };
+  if (id) updateDoc(doc(col(uid, 'gastos'), id), { ...clean }).catch(fail);
   else {
     const nid = newId(uid, 'gastos');
-    const e: Omit<Expense, 'id'> = { ...data, paid: false, items: [], createdAt: Date.now() };
+    const e: Omit<Expense, 'id'> = { ...clean, paid: false, items: [], createdAt: Date.now() };
     setDoc(doc(col(uid, 'gastos'), nid), e).catch(fail);
   }
 }

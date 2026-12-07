@@ -5,7 +5,7 @@ import { CreditCard } from '../components/CreditCard';
 import { Icon } from '../components/Icon';
 import { Empty, HistoryRow } from '../components/Rows';
 import { SheetHead } from '../components/SheetHead';
-import { budgetInfo, history, receivable } from '../lib/calc';
+import { budgetInfo, history, receivableThisMonth } from '../lib/calc';
 import { thisMonth } from '../lib/dates';
 import { brl, monthLong } from '../lib/format';
 import { setBudget } from '../services/db';
@@ -35,11 +35,12 @@ function FixedSheet() {
 }
 
 export function Inicio() {
-  const { profile, cards, people, expenses } = useData();
+  const { profile, cards, expenses } = useData();
   const { openSheet } = useUI();
   const navigate = useNavigate();
   const b = budgetInfo(profile.budget, expenses, cards);
   const hist = history(expenses, 8);
+  const mes = monthLong(thisMonth()).split(' ')[0].toLowerCase();
   const newCard = () => openSheet(<NovoCartaoSheet />, { tall: true });
 
   return (
@@ -63,7 +64,7 @@ export function Inicio() {
 
       <Link className="pill" to="/pessoas">
         <div className="dot"><Icon name="arrowIn" /></div>
-        <div className="grow"><small>A receber de outras pessoas</small><b className="money">{brl(receivable(people, expenses))}</b></div>
+        <div className="grow"><small>A receber em {mes}</small><b className="money">{brl(receivableThisMonth(expenses, cards))}</b></div>
         <Icon name="next" />
       </Link>
 

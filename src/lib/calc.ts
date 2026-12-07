@@ -1,4 +1,4 @@
-/* Regras de negócio (as mesmas do protótipo). Funções puras: recebem os dados e calculam. */
+/* Regras de negócio. Funções puras: recebem os dados e calculam. */
 import type { Card, Expense, Installment, Person } from '../types';
 import { addMonths, daysIn, monthKey, pad, thisMonth, today } from './dates';
 
@@ -18,20 +18,44 @@ export function dueDateOf(card: Card, k: string) {
   return `${pad(Math.min(card.dueDay, daysIn(y, m - 1)))}/${pad(m)}`;
 }
 
-/** Divide o gasto em parcelas (centavos que sobram vão para a 1ª). Fixos não geram parcelas. */
+/** Primeira parcela registrada no app (compra em andamento começa no meio). */
+export const startOf = (e: Expense) => Math.min(Math.max(e.startAt ?? 1, 1), e.installments || 1);
+export const isOngoing = (e: Expense) => startOf(e) > 1;
+/** Valor de cada parcela. */
+export const installmentValue = (e: Expense) => Math.round((e.total * 100) / (e.installments || 1)) / 100;
+
+/**
+ * Divide o gasto em parcelas (centavos que sobram vão para a 1ª).
+ * Compra em andamento gera só da parcela `startAt` em diante: a parcela `startAt`
+ * cai na fatura da data do lançamento e as seguintes nos meses seguintes.
+ * Fixos não geram parcelas.
+ */
 export function installmentsOf(e: Expense, cards: Card[]): Installment[] {
   if (e.fixed) return [];
   const card = cards.find(c => c.id === e.cardId);
   if (!card) return [];
-  const cents = Math.round(e.total * 100), n = e.installments || 1;
+  const n = e.installments || 1, start = startOf(e);
+  const cents = Math.round(e.total * 100);
   const base = Math.floor(cents / n), rest = cents - base * n;
   const first = invoiceKeyFor(e.date, card.dueDay);
-  return Array.from({ length: n }, (_, i) => ({
-    expense: e, n: i + 1, of: n,
-    amount: (base + (i === 0 ? rest : 0)) / 100,
-    invoice: addMonths(first, i),
-    calMonth: addMonths(e.date.slice(0, 7), i),
-  }));
+  const out: Installment[] = [];
+  for (let i = start; i <= n; i++) {
+    const off = i - start;
+    out.push({
+      expense: e, n: i, of: n,
+      amount: (base + (i === 1 ? rest : 0)) / 100,
+      invoice: addMonths(first, off),
+      calMonth: addMonths(e.date.slice(0, 7), off),
+    });
+  }
+  return out;
+}
+
+/** Quanto ainda falta pagar da compra (em andamento: só as parcelas restantes). */
+export function remainingTotal(e: Expense) {
+  const n = e.installments || 1, start = startOf(e);
+  if (start === 1) return e.total;
+  return Math.round(installmentValue(e) * (n - start + 1) * 100) / 100;
 }
 
 export const allInstallments = (exps: Expense[], cards: Card[]) => exps.flatMap(e => installmentsOf(e, cards));
@@ -54,11 +78,21 @@ export function budgetInfo(budget: number, exps: Expense[], cards: Card[]) {
   return { budget, spent, fixed, left: budget - used, pct: budget ? Math.min(100, (used / budget) * 100) : 0 };
 }
 
+/** Pendente total de uma pessoa (todas as compras não pagas, só o que falta). */
 export function personInfo(pid: string, exps: Expense[]) {
   const list = exps.filter(e => e.personId === pid).sort((a, b) => b.date.localeCompare(a.date));
-  return { exps: list, pending: sum(list.filter(e => !e.paid).map(e => e.total)) };
+  return { exps: list, pending: sum(list.filter(e => !e.paid).map(remainingTotal)) };
 }
 
+/** A receber NO MÊS ATUAL: parcelas de terceiros deste mês ainda não pagas. Sem pid = todas as pessoas. */
+export function receivableThisMonth(exps: Expense[], cards: Card[], pid?: string) {
+  const m = thisMonth();
+  return sum(allInstallments(exps, cards)
+    .filter(i => i.expense.personId && (!pid || i.expense.personId === pid) && !i.expense.paid && i.calMonth === m)
+    .map(i => i.amount));
+}
+
+/** Total pendente de todas as pessoas (todas as parcelas). */
 export const receivable = (people: Person[], exps: Expense[]) => sum(people.map(p => personInfo(p.id, exps).pending));
 
 export const history = (exps: Expense[], n = 8) => [...exps].sort((a, b) => b.createdAt - a.createdAt).slice(0, n);

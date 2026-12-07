@@ -2,7 +2,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 
-const CONTATO = '[seu e-mail de contato]';
+const CONTATO = '[gustago.sa@gmail.com]';
 
 export function Privacidade() {
   const navigate = useNavigate();

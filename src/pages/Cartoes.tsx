@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, Navigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
@@ -31,10 +31,11 @@ type Filter = 'todos' | 'meus' | 'terceiros';
 export function CartaoDetalhe() {
   const { id = '' } = useParams();
   const { uid, cards, expenses } = useData();
-  const { toast } = useUI();
+  const { openSheet, toast } = useUI();
   const card = cards.find(c => c.id === id);
-  const [k, setK] = useState(() => (card ? currentInvoiceKey(card) : ''));
+  const [k, setK] = useState('');   // vazio = fatura atual
   const [filter, setFilter] = useState<Filter>('todos');
+  useEffect(() => setK(''), [card?.dueDay]);   // mudou o vencimento: volta para a fatura atual
   if (!card) return <Navigate to="/cartoes" replace />;
 
   const key = k || currentInvoiceKey(card);
@@ -46,7 +47,9 @@ export function CartaoDetalhe() {
   return (
     <>
       <header className="top"><div className="back"><Link className="icon-btn" to="/cartoes"><Icon name="back" /></Link>
-        <div><h1 style={{ fontSize: 22 }}>{card.name}</h1><p>Vence todo dia {card.dueDay}</p></div></div></header>
+        <div><h1 style={{ fontSize: 22 }}>{card.name}</h1><p>Vence todo dia {card.dueDay}</p></div></div>
+        <button className="icon-btn" aria-label="Configurar cartão" onClick={() => openSheet(<NovoCartaoSheet existing={card} />, { tall: true })}>
+          <Icon name="gear" /></button></header>
 
       <div className="hero" style={{ background: grad(card.color), boxShadow: '0 18px 40px rgba(18,19,26,.22)' }}>
         <small>Fatura de {monthLong(key)} {isCurrent && '· atual'}</small>

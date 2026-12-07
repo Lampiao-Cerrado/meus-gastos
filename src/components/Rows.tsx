@@ -1,5 +1,6 @@
 import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
+import { installmentValue, isOngoing, startOf } from '../lib/calc';
 import { brl, dateBR, solid } from '../lib/format';
 import type { Expense, Installment } from '../types';
 import { ExpenseDetail } from '../sheets/ExpenseDetail';
@@ -35,6 +36,7 @@ export function HistoryRow({ e }: { e: Expense }) {
   const { people, cards } = useData();
   const open = useOpenDetail();
   const p = people.find(x => x.id === e.personId), c = cards.find(x => x.id === e.cardId);
+  const ongoing = isOngoing(e);
   return (
     <button className="row" onClick={() => open(e.id)}>
       <div className="av" style={e.fixed ? { background: '#FFF4E0', color: '#B45309' } : undefined}>{e.desc[0]?.toUpperCase()}</div>
@@ -44,10 +46,14 @@ export function HistoryRow({ e }: { e: Expense }) {
           {e.fixed ? <span className="tag fixo">Fixo · mensal</span>
             : c && <span><i className="cdot" style={{ background: solid(c.color) }} /> {c.name}</span>}
           {p && <span className="tag">{p.name}</span>}
+          {ongoing && <span className="tag gray">Em andamento</span>}
           <span>· {dateBR(e.date).slice(0, 5)}</span>
         </div>
       </div>
-      <div className="amount money">{brl(e.total)}{e.installments > 1 && <small>{e.installments}x</small>}</div>
+      <div className="amount money">
+        {ongoing ? brl(installmentValue(e)) : brl(e.total)}
+        {ongoing ? <small>{startOf(e)}/{e.installments} em diante</small> : e.installments > 1 && <small>{e.installments}x</small>}
+      </div>
     </button>
   );
 }
