@@ -1,0 +1,62 @@
+:root {
+  --bg: #F3F4F9;
+  --surface: #FFFFFF;
+  --ink: #12131A;
+  --muted: #6B7080;
+  --line: #E8E9F1;
+  --primary: #4F46E5;
+  --primary-2: #7C3AED;
+  --primary-soft: #EEF0FF;
+  --green: #10B981;
+  --green-soft: #E7F8F1;
+  --red: #EF4444;
+  --amber: #F59E0B;
+  --radius: 20px;
+  --shadow: 0 6px 24px rgba(18, 19, 26, .06);
+  --shadow-lg: 0 18px 40px rgba(79, 70, 229, .28);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body, #root { height: 100%; }
+body {
+  background: radial-gradient(circle at 20% 0%, #E3E5FF 0, #D9DBEA 60%);
+  color: var(--ink);
+  display: flex; justify-content: center; align-items: center;
+}
+#root { display: contents; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+a { color: inherit; text-decoration: none; }
+
+/* "Aparelho": no computador simula um celular; no celular ocupa a tela toda */
+.device {
+  position: relative; overflow: hidden;
+  width: 400px; height: min(860px, 100vh);
+  background: var(--bg);
+  border-radius: 36px;
+  box-shadow: 0 30px 80px rgba(18, 19, 26, .25), 0 0 0 10px #12131A;
+}
+@media (max-width: 500px) {
+  body { display: block; }
+  .device { width: 100%; height: 100dvh; border-radius: 0; box-shadow: none; }
+}
+
+.screen {
+  height: 100%; overflow-y: auto;
+  padding: calc(22px + env(safe-area-inset-top)) 18px 120px;
+  scrollbar-width: none;
+  animation: fadeIn .25s ease;
+}
+.screen::-webkit-scrollbar { display: none; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.ico { width: 22px; height: 22px; display: inline-block; vertical-align: middle; flex: none; }
+.muted { color: var(--muted); }
+.money { font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+.spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid rgba(255,255,255,.4); border-top-color: #fff; animation: rot .7s linear infinite; display: inline-block; }
+.spin.dark { border-color: #D9DBF0; border-top-color: var(--primary); width: 28px; height: 28px; }
+@keyframes rot { to { transform: rotate(360deg); } }
+
+.splash { height: 100%; display: grid; place-items: center; }
