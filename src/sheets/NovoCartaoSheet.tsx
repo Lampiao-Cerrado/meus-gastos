@@ -5,6 +5,7 @@ import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
 import { Icon } from '../components/Icon';
 import { SheetHead } from '../components/SheetHead';
+import { DIAS_FECHAMENTO } from '../lib/calc';
 import { COLORS, grad } from '../lib/format';
 import { addCard, deleteCard, updateCard } from '../services/db';
 import type { Card, CardColor } from '../types';
@@ -65,6 +66,7 @@ export function NovoCartaoSheet({ existing, onCreated }: { existing?: Card; onCr
           <input className="input" type="number" inputMode="numeric" min={1} max={31} placeholder="Ex.: 15"
             value={due} onChange={e => { setDue(e.target.value); setErr(''); }} />
           {existing && <p className="hint" style={{ textAlign: 'left', marginTop: 6 }}>Ao mudar o vencimento, as faturas são recalculadas.</p>}
+          <p className="hint" style={{ textAlign: 'left', marginTop: 6 }}>O fechamento é automático: {DIAS_FECHAMENTO} dias antes do vencimento.</p>
         </div>
         {err && <p className="err">{err}</p>}
         {existing && <button className="btn danger" style={{ marginTop: 8 }} onClick={remove}><Icon name="trash" /> Excluir cartão</button>}

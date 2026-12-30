@@ -5,23 +5,30 @@ import { useUI } from '../context/UIContext';
 import { CreditCard } from '../components/CreditCard';
 import { Icon } from '../components/Icon';
 import { Empty, EntryRow } from '../components/Rows';
-import { currentInvoiceKey, dueDateOf, invoice } from '../lib/calc';
+import { closingDateOf, currentInvoiceKey, dueDateOf, invoice } from '../lib/calc';
 import { addMonths } from '../lib/dates';
 import { brl, dateBR, grad, monthLong, monthShort } from '../lib/format';
-import { toggleInvoicePaid } from '../services/db';
+import { deleteCardExpenses, toggleInvoicePaid } from '../services/db';
 import { NovoCartaoSheet } from '../sheets/NovoCartaoSheet';
 
 export function Cartoes() {
-  const { cards } = useData();
-  const { openSheet } = useUI();
+  const { uid, cards, expenses } = useData();
+  const { openSheet, toast } = useUI();
   const navigate = useNavigate();
   const add = () => openSheet(<NovoCartaoSheet />, { tall: true });
+  const noCartao = expenses.filter(e => e.cardId);
+  const apagarTudo = () => {
+    if (!confirm(`Apagar TODOS os ${noCartao.length} lançamento(s) de TODOS os cartões?\n\nInclui os seus, os de outras pessoas e as parcelas de todos os meses. Os cartões, as pessoas e os fixos continuam. Não dá para desfazer.`)) return;
+    deleteCardExpenses(uid, noCartao, cards);
+    toast('Lançamentos apagados');
+  };
   return (
     <>
       <header className="top"><div><h1>Cartões</h1><p>{cards.length} cadastrado(s)</p></div>
         <button className="icon-btn" onClick={add} aria-label="Novo cartão"><Icon name="plus" /></button></header>
       {cards.map(c => <div key={c.id} style={{ marginBottom: 14 }}><CreditCard card={c} wide onClick={() => navigate(`/cartoes/${c.id}`)} /></div>)}
       <button className="cc-add" onClick={add} style={{ width: '100%', height: 84 }}>+ Cadastrar novo cartão</button>
+      {noCartao.length > 0 && <button className="btn danger" style={{ marginTop: 16 }} onClick={apagarTudo}><Icon name="trash" /> Apagar lançamentos de todos os cartões</button>}
     </>
   );
 }
@@ -44,6 +51,13 @@ export function CartaoDetalhe() {
   const isCurrent = key === currentInvoiceKey(card);
   const pay = () => { toggleInvoicePaid(uid, card, key); toast(inv.paidAt ? 'Marcação removida' : 'Fatura marcada como paga ✓'); };
 
+  const doCartao = expenses.filter(e => e.cardId === card.id);
+  const apagar = () => {
+    if (!confirm(`Apagar os ${doCartao.length} lançamento(s) do cartão ${card.name}?\n\nInclui os seus, os de outras pessoas e as parcelas de TODOS os meses, não só deste. O cartão continua cadastrado. Não dá para desfazer.`)) return;
+    deleteCardExpenses(uid, doCartao, [card]);
+    toast('Lançamentos apagados');
+  };
+
   return (
     <>
       <header className="top"><div className="back"><Link className="icon-btn" to="/cartoes"><Icon name="back" /></Link>
@@ -54,7 +68,7 @@ export function CartaoDetalhe() {
       <div className="hero" style={{ background: grad(card.color), boxShadow: '0 18px 40px rgba(18,19,26,.22)' }}>
         <small>Fatura de {monthLong(key)} {isCurrent && '· atual'}</small>
         <div className="big money">{brl(inv.total)}</div>
-        <small>Vencimento {dueDateOf(card, key)}</small>
+        <small>Fecha {dateBR(closingDateOf(card.dueDay, key)).slice(0, 5)} · Vence {dueDateOf(card, key)}</small>
       </div>
 
       <div className="month-nav">
@@ -82,6 +96,8 @@ export function CartaoDetalhe() {
       {inv.paidAt
         ? <div className="paid-banner"><Icon name="check" /> Fatura marcada como paga em {dateBR(inv.paidAt)}<button onClick={pay}>Desmarcar</button></div>
         : inv.total > 0 && <div style={{ marginTop: 16 }}><button className="btn green" onClick={pay}><Icon name="check" /> Marcar fatura como paga</button></div>}
+
+      {doCartao.length > 0 && <button className="btn danger" style={{ marginTop: 16 }} onClick={apagar}><Icon name="trash" /> Apagar todos os lançamentos do cartão</button>}
     </>
   );
 }

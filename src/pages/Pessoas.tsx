@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
 import { Icon } from '../components/Icon';
@@ -7,7 +7,7 @@ import { Empty } from '../components/Rows';
 import { installmentValue, isOngoing, personInfo, receivable, receivableThisMonth, remainingTotal, startOf } from '../lib/calc';
 import { thisMonth } from '../lib/dates';
 import { brl, dateBR, monthLong, solid } from '../lib/format';
-import { addPerson, setItems, setPersonPaid } from '../services/db';
+import { addPerson, deletePerson, setItems, setPersonPaid } from '../services/db';
 import { AskSheet } from '../sheets/AskSheet';
 import { ExpenseDetail } from '../sheets/ExpenseDetail';
 import type { Expense, Person } from '../types';
@@ -110,10 +110,19 @@ export function PessoaDetalhe() {
   const { id = '' } = useParams();
   const { uid, people, expenses, cards } = useData();
   const { toast } = useUI();
+  const navigate = useNavigate();
   const p = people.find(x => x.id === id);
   if (!p) return <Navigate to="/pessoas" replace />;
   const { exps, pending } = personInfo(id, expenses);
   const month = receivableThisMonth(expenses, cards, id);
+
+  const excluir = () => {
+    const aviso = exps.length ? `\n\n${exps.length} compra(s) lançada(s) para ${p.name} também serão apagadas. Não dá para desfazer.` : '';
+    if (!confirm(`Excluir ${p.name}?${aviso}`)) return;
+    deletePerson(uid, id, expenses);
+    toast('Pessoa excluída');
+    navigate('/pessoas');
+  };
 
   return (
     <>
@@ -135,6 +144,8 @@ export function PessoaDetalhe() {
       <div className="section-head" style={{ marginTop: 8 }}><h2>Compras</h2></div>
       {exps.length ? <div className="list">{exps.map(e => <Purchase key={e.id} e={e} />)}</div>
         : <Empty icon="🛒">Nenhuma compra ainda.<br />Use o botão + e escolha "Outra pessoa".</Empty>}
+
+      <button className="btn danger" style={{ marginTop: 16 }} onClick={excluir}><Icon name="trash" /> Excluir pessoa</button>
     </>
   );
 }

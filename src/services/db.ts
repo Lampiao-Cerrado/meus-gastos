@@ -73,11 +73,29 @@ export function toggleInvoicePaid(uid: string, card: Card, k: string) {
   else setDoc(ref, { paid: { [k]: today() } }, { merge: true }).catch(fail);
 }
 
+/** Apaga os lançamentos informados e limpa as marcas de "fatura paga" dos cartões. O limite do Firestore é 500 por lote. */
+export function deleteCardExpenses(uid: string, exps: Expense[], cards: Card[]) {
+  const refs = exps.map(e => doc(col(uid, 'gastos'), e.id));
+  for (let i = 0; i < refs.length; i += 400) {
+    const b = writeBatch(db);
+    refs.slice(i, i + 400).forEach(r => b.delete(r));
+    b.commit().catch(fail);
+  }
+  cards.forEach(c => updateDoc(doc(col(uid, 'cartoes'), c.id), { paid: {} }).catch(fail));
+}
+
 /* ---------- Pessoas ---------- */
 export function addPerson(uid: string, name: string) {
   const id = newId(uid, 'pessoas');
   setDoc(doc(col(uid, 'pessoas'), id), { name: name.trim(), createdAt: Date.now() }).catch(fail);
   return id;
+}
+/** Apaga a pessoa e todas as compras lançadas para ela. */
+export function deletePerson(uid: string, pid: string, exps: Expense[]) {
+  const b = writeBatch(db);
+  exps.filter(e => e.personId === pid).forEach(e => b.delete(doc(col(uid, 'gastos'), e.id)));
+  b.delete(doc(col(uid, 'pessoas'), pid));
+  b.commit().catch(fail);
 }
 export function setPersonPaid(uid: string, exps: Expense[], pid: string, paid: boolean) {
   const b = writeBatch(db);

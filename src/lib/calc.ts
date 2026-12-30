@@ -1,14 +1,24 @@
 /* Regras de negócio. Funções puras: recebem os dados e calculam. */
 import type { Card, Expense, Installment, Person } from '../types';
-import { addMonths, daysIn, monthKey, pad, thisMonth, today } from './dates';
+import { addMonths, daysIn, isoDate, pad, thisMonth, today } from './dates';
 
 const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
 
-/** Fatura em que a compra entra: vira no dia do vencimento (dia 31 → último dia do mês). */
-export function invoiceKeyFor(dateStr: string, dueDay: number) {
-  const [y, m, d] = dateStr.split('-').map(Number);
+/** A fatura fecha quantos dias antes do vencimento (mude aqui se precisar). */
+export const DIAS_FECHAMENTO = 7;
+
+/** Data de fechamento (AAAA-MM-DD) da fatura que vence no mês k. */
+export function closingDateOf(dueDay: number, k: string) {
+  const [y, m] = k.split('-').map(Number);
   const due = Math.min(dueDay, daysIn(y, m - 1));
-  return d < due ? monthKey(y, m - 1) : addMonths(monthKey(y, m - 1), 1);
+  return isoDate(new Date(y, m - 1, due - DIAS_FECHAMENTO));
+}
+
+/** Fatura em que a compra entra: a primeira que ainda não fechou (no dia do fechamento já vai para a próxima). */
+export function invoiceKeyFor(dateStr: string, dueDay: number) {
+  let k = dateStr.slice(0, 7);
+  while (dateStr >= closingDateOf(dueDay, k)) k = addMonths(k, 1);
+  return k;
 }
 
 export const currentInvoiceKey = (card: Card) => invoiceKeyFor(today(), card.dueDay);
