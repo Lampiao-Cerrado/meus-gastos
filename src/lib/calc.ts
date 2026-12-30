@@ -21,6 +21,38 @@ export function invoiceKeyFor(dateStr: string, dueDay: number) {
   return k;
 }
 
+/** Cada banco fecha entre 10 e 7 dias antes do vencimento. */
+const MARGEM_MAXIMA = 10;
+
+/**
+ * Se a data cai na margem de dúvida, devolve as duas faturas possíveis; senão, null.
+ * Compra em andamento: a dúvida vai até o vencimento (a parcela pode ser a da fatura que já fechou).
+ */
+export function invoiceOptions(dateStr: string, dueDay: number, ongoing: boolean): [string, string] | null {
+  for (let off = 0; off <= 2; off++) {
+    const k = addMonths(dateStr.slice(0, 7), off);
+    const [y, m] = k.split('-').map(Number);
+    const due = Math.min(dueDay, daysIn(y, m - 1));
+    const from = isoDate(new Date(y, m - 1, due - MARGEM_MAXIMA));
+    const to = isoDate(new Date(y, m - 1, ongoing ? due : due - DIAS_FECHAMENTO));
+    if (dateStr >= from && dateStr <= to) return [k, addMonths(k, 1)];
+  }
+  return null;
+}
+
+/**
+ * Próximo mês a mostrar ao tocar nas setas. Meses passados sem nada são pulados;
+ * de `now` em diante todos aparecem. Devolve null quando não há mês anterior.
+ */
+export function stepMonth(withData: string[], from: string, dir: -1 | 1, now: string): string | null {
+  if (dir === 1) {
+    if (from >= now) return addMonths(from, 1);
+    return withData.filter(k => k > from && k < now).sort()[0] ?? now;
+  }
+  if (from > now) return addMonths(from, -1);
+  return withData.filter(k => k < from).sort().pop() ?? null;
+}
+
 export const currentInvoiceKey = (card: Card) => invoiceKeyFor(today(), card.dueDay);
 
 export function dueDateOf(card: Card, k: string) {
@@ -47,7 +79,7 @@ export function installmentsOf(e: Expense, cards: Card[]): Installment[] {
   const n = e.installments || 1, start = startOf(e);
   const cents = Math.round(e.total * 100);
   const base = Math.floor(cents / n), rest = cents - base * n;
-  const first = invoiceKeyFor(e.date, card.dueDay);
+  const first = e.invoice || invoiceKeyFor(e.date, card.dueDay);
   const out: Installment[] = [];
   for (let i = start; i <= n; i++) {
     const off = i - start;
@@ -79,10 +111,20 @@ export function invoice(card: Card, k: string, exps: Expense[], cards: Card[]) {
   return { entries, mine, others, total: mine + others, paidAt: card.paid?.[k] ?? null };
 }
 
-/** Orçamento do mês do calendário: seus gastos nos cartões + fixos. */
-export function budgetInfo(budget: number, exps: Expense[], cards: Card[]) {
-  const m = thisMonth();
-  const spent = sum(allInstallments(exps, cards).filter(i => !i.expense.personId && i.calMonth === m).map(i => i.amount));
+/**
+ * Mês das faturas que estão para vencer: o atual até passar o último vencimento, depois o próximo.
+ * O salário de um mês paga as contas do mês seguinte, então o orçamento em uso é o do mês anterior a este.
+ */
+export function payMonth(cards: Card[]) {
+  const last = Math.max(0, ...cards.map(c => c.dueDay));
+  const day = Number(today().slice(8));
+  const [y, m] = thisMonth().split('-').map(Number);
+  return day <= Math.min(last, daysIn(y, m - 1)) ? thisMonth() : addMonths(thisMonth(), 1);
+}
+
+/** Orçamento (salário) do mês m: paga seus gastos nas faturas que vencem no mês seguinte + fixos. */
+export function budgetInfo(budget: number, exps: Expense[], cards: Card[], m = thisMonth()) {
+  const spent = sum(allInstallments(exps, cards).filter(i => !i.expense.personId && i.invoice === addMonths(m, 1)).map(i => i.amount));
   const fixed = sum(exps.filter(e => e.fixed && e.date.slice(0, 7) <= m).map(e => e.total));
   const used = spent + fixed;
   return { budget, spent, fixed, left: budget - used, pct: budget ? Math.min(100, (used / budget) * 100) : 0 };
@@ -94,11 +136,10 @@ export function personInfo(pid: string, exps: Expense[]) {
   return { exps: list, pending: sum(list.filter(e => !e.paid).map(remainingTotal)) };
 }
 
-/** A receber NO MÊS ATUAL: parcelas de terceiros deste mês ainda não pagas. Sem pid = todas as pessoas. */
-export function receivableThisMonth(exps: Expense[], cards: Card[], pid?: string) {
-  const m = thisMonth();
+/** A receber nas faturas que vencem no mês m: parcelas de terceiros ainda não pagas. Sem pid = todas as pessoas. */
+export function receivableThisMonth(exps: Expense[], cards: Card[], pid?: string, m = payMonth(cards)) {
   return sum(allInstallments(exps, cards)
-    .filter(i => i.expense.personId && (!pid || i.expense.personId === pid) && !i.expense.paid && i.calMonth === m)
+    .filter(i => i.expense.personId && (!pid || i.expense.personId === pid) && !i.expense.paid && i.invoice === m)
     .map(i => i.amount));
 }
 

@@ -3,9 +3,9 @@ import { currentInvoiceKey, dueDateOf, invoice } from '../lib/calc';
 import { brl, grad, monthShort } from '../lib/format';
 import type { Card } from '../types';
 
-export function CreditCard({ card, wide = false, onClick }: { card: Card; wide?: boolean; onClick?: () => void }) {
+export function CreditCard({ card, wide = false, month, onClick }: { card: Card; wide?: boolean; month?: string; onClick?: () => void }) {
   const { expenses, cards } = useData();
-  const k = currentInvoiceKey(card), inv = invoice(card, k, expenses, cards);
+  const k = month ?? currentInvoiceKey(card), inv = invoice(card, k, expenses, cards);
   return (
     <button className={`cc active ${wide ? 'wide' : ''}`} style={{ background: grad(card.color) }} onClick={onClick}>
       <div className="cc-top">

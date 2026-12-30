@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, Navigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, Navigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
 import { CreditCard } from '../components/CreditCard';
 import { Icon } from '../components/Icon';
 import { Empty, EntryRow } from '../components/Rows';
-import { closingDateOf, currentInvoiceKey, dueDateOf, invoice } from '../lib/calc';
-import { addMonths } from '../lib/dates';
+import { closingDateOf, currentInvoiceKey, dueDateOf, installmentsOf, invoice, stepMonth } from '../lib/calc';
 import { brl, dateBR, grad, monthLong, monthShort } from '../lib/format';
 import { deleteCardExpenses, toggleInvoicePaid } from '../services/db';
 import { NovoCartaoSheet } from '../sheets/NovoCartaoSheet';
@@ -40,15 +39,23 @@ export function CartaoDetalhe() {
   const { uid, cards, expenses } = useData();
   const { openSheet, toast } = useUI();
   const card = cards.find(c => c.id === id);
-  const [k, setK] = useState('');   // vazio = fatura atual
+  const location = useLocation();
+  const [k, setK] = useState<string>(location.state?.month ?? '');   // vazio = fatura atual
   const [filter, setFilter] = useState<Filter>('todos');
-  useEffect(() => setK(''), [card?.dueDay]);   // mudou o vencimento: volta para a fatura atual
+  const lastDue = useRef(card?.dueDay);
+  useEffect(() => {   // mudou o vencimento: volta para a fatura atual
+    if (lastDue.current !== undefined && lastDue.current !== card?.dueDay) setK('');
+    lastDue.current = card?.dueDay;
+  }, [card?.dueDay]);
   if (!card) return <Navigate to="/cartoes" replace />;
 
   const key = k || currentInvoiceKey(card);
   const inv = invoice(card, key, expenses, cards);
   const entries = inv.entries.filter(i => filter === 'todos' || (filter === 'meus' ? !i.expense.personId : !!i.expense.personId));
   const isCurrent = key === currentInvoiceKey(card);
+  const withData = expenses.filter(e => e.cardId === card.id).flatMap(e => installmentsOf(e, cards).map(i => i.invoice));
+  const prev = stepMonth(withData, key, -1, currentInvoiceKey(card));
+  const next = stepMonth(withData, key, 1, currentInvoiceKey(card))!;
   const pay = () => { toggleInvoicePaid(uid, card, key); toast(inv.paidAt ? 'Marcação removida' : 'Fatura marcada como paga ✓'); };
 
   const doCartao = expenses.filter(e => e.cardId === card.id);
@@ -72,9 +79,9 @@ export function CartaoDetalhe() {
       </div>
 
       <div className="month-nav">
-        <button onClick={() => setK(addMonths(key, -1))} aria-label="Mês anterior"><Icon name="back" /></button>
+        <button disabled={!prev} style={{ opacity: prev ? 1 : .25 }} onClick={() => prev && setK(prev)} aria-label="Mês anterior"><Icon name="back" /></button>
         <b>{monthShort(key)}</b>
-        <button onClick={() => setK(addMonths(key, 1))} aria-label="Próximo mês"><Icon name="next" /></button>
+        <button onClick={() => setK(next)} aria-label="Próximo mês"><Icon name="next" /></button>
       </div>
 
       <div className="split">

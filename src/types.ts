@@ -4,7 +4,10 @@ export interface Profile {
   nome: string;
   sobrenome: string;
   email: string;
+  /** orçamento padrão, usado nos meses sem valor próprio */
   budget: number;
+  /** valor próprio de cada mês: { '2027-01': 3500 } */
+  budgets?: Record<string, number>;
   descriptions: string[];
   createdAt?: number;
 }
@@ -45,6 +48,8 @@ export interface Expense {
    * Ex.: 8 → 8/12 nesta fatura, 9/12 na próxima... Ausente ou 1 = compra nova.
    */
   startAt?: number;
+  /** primeira fatura escolhida pela pessoa (AAAA-MM), nas datas próximas do fechamento. Vazio = calculada. */
+  invoice?: string | null;
   /** AAAA-MM-DD */
   date: string;
   paid: boolean;

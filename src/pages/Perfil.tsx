@@ -124,7 +124,7 @@ export function Perfil() {
       <div className="section-head"><h2>Conta</h2></div>
       <div className="list">
         <Row icon="user" title="Nome" sub={nomeCompleto} onClick={() => openSheet(<NomeSheet />)} />
-        <Row icon="wallet" title="Orçamento mensal" sub={brl(profile.budget)} onClick={() => openSheet(<BudgetAsk />)} />
+        <Row icon="wallet" title="Orçamento padrão" sub={brl(profile.budget)} onClick={() => openSheet(<BudgetAsk />)} />
         {user && isPasswordUser(user) && <Row icon="lock" title="Alterar senha" onClick={() => openSheet(<SenhaSheet />, { tall: true })} />}
       </div>
 

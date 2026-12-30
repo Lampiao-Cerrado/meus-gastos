@@ -5,7 +5,7 @@ import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
 import { Icon } from '../components/Icon';
 import { SheetHead } from '../components/SheetHead';
-import { installmentValue, invoiceKeyFor, isOngoing, startOf } from '../lib/calc';
+import { installmentValue, invoiceKeyFor, invoiceOptions, isOngoing, startOf } from '../lib/calc';
 import { addMonths, today } from '../lib/dates';
 import { brl, monthShort, solid } from '../lib/format';
 import { addPerson, saveExpense } from '../services/db';
@@ -19,6 +19,8 @@ export interface Draft {
   ongoing: boolean;
   /** parcela que cai na fatura atual (ex.: 8 de 12) */
   startAt: number;
+  /** fatura escolhida quando a data cai na margem do fechamento */
+  invoice?: string | null;
 }
 
 const FIXO = 'fixo';
@@ -53,7 +55,7 @@ export function GastoSheet({ existing, draft }: { existing?: Expense; draft?: Dr
       return {
         id: existing.id, cents: Math.round((ongoing ? installmentValue(existing) : existing.total) * 100), desc: existing.desc,
         cardId: existing.fixed ? FIXO : existing.cardId, other: !!existing.personId, personId: existing.personId,
-        installments: existing.installments, date: existing.date, ongoing, startAt: startOf(existing),
+        installments: existing.installments, date: existing.date, ongoing, startAt: startOf(existing), invoice: existing.invoice,
       };
     }
     return { cents: 0, desc: '', cardId: cards[0]?.id ?? null, other: false, personId: null, installments: 1, date: today(), ongoing: false, startAt: 2 };
@@ -70,11 +72,14 @@ export function GastoSheet({ existing, draft }: { existing?: Expense; draft?: Dr
   const fixo = f.cardId === FIXO;
   const ongoing = !fixo && f.ongoing;
   const card = cards.find(c => c.id === f.cardId);
-  const firstInv = card ? invoiceKeyFor(f.date, card.dueDay) : null;
+  const options = card ? invoiceOptions(f.date, card.dueDay, ongoing) : null;
+  const chosen = options && f.invoice && options.includes(f.invoice) ? f.invoice : null;
+  const firstInv = card ? chosen ?? invoiceKeyFor(f.date, card.dueDay) : null;
   const restantes = f.installments - f.startAt + 1;
 
   const hint = fixo ? 'Gasto fixo: entra todo mês no orçamento'
     : !card ? 'Cadastre um cartão para continuar'
+    : options && !chosen ? 'Data perto do fechamento: escolha a fatura abaixo'
     : ongoing ? `Valor de cada parcela · ${f.startAt}/${f.installments} entra na fatura ${card.name} de ${monthShort(firstInv!)}`
     : `Entra na fatura ${card.name} de ${monthShort(firstInv!)}`;
 
@@ -88,6 +93,7 @@ export function GastoSheet({ existing, draft }: { existing?: Expense; draft?: Dr
   const save = () => {
     const err = !f.cents ? 'Informe o valor' : !f.desc.trim() ? 'Informe a descrição' : !f.cardId ? 'Escolha o pagamento'
       : !fixo && f.other && !f.personId ? 'Escolha a pessoa'
+      : options && !chosen ? 'Escolha em qual fatura entra'
       : ongoing && (f.installments < 2 || f.startAt < 1 || f.startAt > f.installments) ? 'Confira as parcelas' : null;
     if (err) return toast(err);
     saveExpense(uid, {
@@ -98,6 +104,7 @@ export function GastoSheet({ existing, draft }: { existing?: Expense; draft?: Dr
       installments: fixo ? 1 : f.installments,
       startAt: ongoing ? f.startAt : 1,
       date: f.date,
+      invoice: chosen,
     }, f.id, profile.descriptions);
     closeSheet();
     toast(f.id ? 'Gasto atualizado ✓' : fixo ? 'Fixo salvo ✓' : ongoing ? `${restantes} parcelas lançadas ✓` : 'Gasto salvo ✓');
@@ -131,13 +138,13 @@ export function GastoSheet({ existing, draft }: { existing?: Expense; draft?: Dr
         <div className="field"><label>Pagamento</label>
           <div className="chips scroll">
             {cards.map(c => (
-              <button key={c.id} className={`chip ${c.id === f.cardId ? 'on' : ''}`} onClick={() => set({ cardId: c.id })}>
+              <button key={c.id} className={`chip ${c.id === f.cardId ? 'on' : ''}`} onClick={() => set({ cardId: c.id, invoice: null })}>
                 <i className="cdot" style={{ background: solid(c.color), width: 10, height: 10 }} />{c.name}
               </button>
             ))}
             <button className={`chip ${fixo ? 'on' : ''}`} onClick={() => set({ cardId: FIXO })}>📌 Fixo</button>
             <button className="chip add" onClick={() => swapSheet(
-              <NovoCartaoSheet onCreated={id => setTimeout(() => swapSheet(<GastoSheet draft={{ ...f, cardId: id }} />, { tall: true }), 0)} />, { tall: true })}>+ Novo</button>
+              <NovoCartaoSheet onCreated={id => setTimeout(() => swapSheet(<GastoSheet draft={{ ...f, cardId: id, invoice: null }} />, { tall: true }), 0)} />, { tall: true })}>+ Novo</button>
           </div>
         </div>
 
@@ -197,9 +204,16 @@ export function GastoSheet({ existing, draft }: { existing?: Expense; draft?: Dr
         </>}
 
         <div className="field"><label>Data</label>
-          <input className="input" type="date" value={f.date} onChange={e => set({ date: e.target.value || today() })} />
-          {ongoing && <p className="hint" style={{ textAlign: 'left', marginTop: 6 }}>Use a data de hoje: a parcela {f.startAt} entra na fatura desta data.</p>}
+          <input className="input" type="date" value={f.date} onChange={e => set({ date: e.target.value || today(), invoice: null })} />
+          {ongoing && <p className="hint" style={{ textAlign: 'left', marginTop: 6 }}>Use a data de hoje: a parcela {f.startAt} entra na fatura escolhida para esta data.</p>}
         </div>
+
+        {options && <div className="field">
+          <label>{ongoing ? `A parcela ${f.startAt} entra em qual fatura?` : 'A compra vai para qual fatura?'}</label>
+          <div className="seg">
+            {options.map(k => <button key={k} className={chosen === k ? 'on' : ''} onClick={() => set({ invoice: k })}>{monthShort(k)}</button>)}
+          </div>
+        </div>}
       </div>
       <div className="sheet-foot"><button className="btn" onClick={save}><Icon name="check" /> Salvar</button></div>
     </>

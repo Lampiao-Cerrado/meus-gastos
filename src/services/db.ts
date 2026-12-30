@@ -50,6 +50,8 @@ export function subscribe(uid: string, on: {
 export const setBudget = (uid: string, budget: number) => { updateDoc(userRef(uid), { budget }).catch(fail); };
 export const setNames = (uid: string, nome: string, sobrenome: string) => { updateDoc(userRef(uid), { nome, sobrenome }).catch(fail); };
 
+export const setMonthBudget = (uid: string, month: string, budget: number) => { updateDoc(userRef(uid), { [`budgets.${month}`]: budget }).catch(fail); };
+
 /* ---------- Cartões ---------- */
 export function addCard(uid: string, c: Pick<Card, 'name' | 'color' | 'dueDay'>) {
   const id = newId(uid, 'cartoes');
@@ -104,7 +106,7 @@ export function setPersonPaid(uid: string, exps: Expense[], pid: string, paid: b
 }
 
 /* ---------- Gastos ---------- */
-export type ExpenseInput = Pick<Expense, 'desc' | 'total' | 'fixed' | 'cardId' | 'personId' | 'installments' | 'startAt' | 'date'>;
+export type ExpenseInput = Pick<Expense, 'desc' | 'total' | 'fixed' | 'cardId' | 'personId' | 'installments' | 'startAt' | 'date' | 'invoice'>;
 
 export function saveExpense(uid: string, data: ExpenseInput, id?: string, knownDescriptions: string[] = []) {
   if (!knownDescriptions.some(d => d.toLowerCase() === data.desc.toLowerCase()))
